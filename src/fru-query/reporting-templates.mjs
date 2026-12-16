@@ -5,7 +5,7 @@ export const reportingTemplates = Object.freeze([
     params: Object.freeze([]),
     sql: `SELECT source_id, org_id, unit_id, score, confidence, run_id, data_as_of, engine_revision
           FROM fru_sqlchat.pulse_unit_scores
-          WHERE tenant_id = $1 AND score IS NOT NULL
+          WHERE tenant_id = $1 AND test_data IS TRUE AND score IS NOT NULL
           ORDER BY score, source_id, org_id, unit_id
           LIMIT 10`,
   }),
@@ -15,7 +15,7 @@ export const reportingTemplates = Object.freeze([
     params: Object.freeze(["string"]),
     sql: `SELECT source_id, org_id, unit_id, reporting_leaves, total_leaves, run_id, data_as_of, engine_revision
           FROM fru_sqlchat.pulse_unit_scores
-          WHERE tenant_id = $1 AND unit_id = $2
+          WHERE tenant_id = $1 AND test_data IS TRUE AND unit_id = $2
           ORDER BY source_id, org_id
           LIMIT 50`,
   }),
@@ -25,7 +25,7 @@ export const reportingTemplates = Object.freeze([
     params: Object.freeze([]),
     sql: `SELECT source_id, org_id, unit_id, kpi_id, status, run_id, engine_revision
           FROM fru_sqlchat.pulse_kpi_scores
-          WHERE tenant_id = $1 AND fresh IS FALSE
+          WHERE tenant_id = $1 AND test_data IS TRUE AND fresh IS FALSE
           ORDER BY source_id, org_id, unit_id, kpi_id
           LIMIT 50`,
   }),

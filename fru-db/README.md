@@ -1,21 +1,28 @@
 # Synthetic SQLChat reporting isolation
 
-This evaluation migration builds on `fru-insite-publication/superset-delivery/001-current-pulse-scores.sql`. Its two current aggregate views filter results by a trusted mapping from the PostgreSQL login (`session_user`) to tenant. Source- and organisation-level access within that tenant requires separate controls.
+The two SQLChat views expose current synthetic Pulse aggregates from `fru-insite-publication/superset-delivery/001-current-pulse-scores.sql`. They filter by the authenticated PostgreSQL login (`session_user`) and an explicitly approved combination of tenant, publication source and organisation. A login without an approved combination receives zero rows.
 
-Apply both migrations to a disposable PostgreSQL database as a trusted owner. Provision a separate LOGIN role per tenant with NOINHERIT, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOREPLICATION and NOBYPASSRLS. Ensure it is not a member of any other role, owns no objects, and cannot create in any accessible schema. Review database, schema, function and default privileges, including PUBLIC. Store credentials server-side and select them only after SharedIdentity authorizes the tenant. Never accept connection details from a chat user or agent.
+Apply the three numbered reader migrations (`001` through `003`) in order, after the publication database migration, as a trusted owner. The `000` fixture is for isolation tests only. Upgrading a database that already uses tenant-only readers requires re-enrolling each reviewed source and organisation combination in `reader_reporting_scope`. Leave query service disabled until migration and access verification are complete.
 
-As a trusted administrator, for each role perform the equivalent of the following, with reviewed names/tenant values safely quoted by the provisioning system:
+Provision a separate LOGIN role per tenant with NOINHERIT, NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOREPLICATION and NOBYPASSRLS. Ensure it is not a member of any other role, owns no objects, and cannot create in any accessible schema. Review database, schema, function and default privileges, including PUBLIC and privileges granted through defaults. Store credentials server-side. SharedIdentity authorizes the tenant before the gateway selects the login.
+
+Use the reviewed synthetic publication registry and worker policy to provision each exact tuple. Confirm the source produces only approved synthetic data and the organisation identifier agrees with the writer. Review the scope's approved units and contributors before enrollment. Each login can read the union of its enrolled combinations, so enroll a tuple only when all authorised users of that tenant login may read its aggregate rows. The repository provides no live source or organisation assignments.
+
+As a trusted administrator, for each role perform the equivalent of the following, with reviewed names and scope values safely quoted by the provisioning system:
 
 ```sql
-INSERT INTO fru_sqlchat.reader_tenant(login_role, tenant_id) VALUES ('fru_tenant_a', 'tenant-a');
+INSERT INTO fru_sqlchat.reader_tenant (login_role, tenant_id)
+VALUES ('fru_tenant_a', 'tenant-a');
+INSERT INTO fru_sqlchat.reader_reporting_scope (login_role, tenant_id, source_id, org_id)
+VALUES ('fru_tenant_a', 'tenant-a', 'synthetic-import', 'demo-org');
 GRANT CONNECT ON DATABASE synthetic_reporting TO fru_tenant_a;
 GRANT USAGE ON SCHEMA fru_sqlchat TO fru_tenant_a;
 GRANT SELECT ON fru_sqlchat.pulse_unit_scores, fru_sqlchat.pulse_kpi_scores TO fru_tenant_a;
 ```
 
-Grant no access to `fru_reporting` or `fru_sqlchat.reader_tenant`. The view owner must retain select on the upstream views and mapping table; never grant its role to readers. Tenant mapping changes take effect for queries after commit. This design assumes each database connection authenticates as the tenant-specific role: a pooler that authenticates all tenants as one role or changes role via `SET ROLE` breaks that assumption. Do not use it with such a pooler.
+Grant no access to the `fru_reporting` schema or the two scope mapping tables. Keep the view owner's role separate from the readers. Scope mapping changes take effect after commit. This design requires connections to authenticate as their tenant login. A shared login or a pooler that uses `SET ROLE` cannot provide that identity.
 
-Before use, perform live tests with actual login connections, two synthetic tenants and an unmapped login: both views return only the mapped tenant; base tables, mapping table and writes are denied; `SET ROLE` cannot assume another role; disconnect/reconnect and pool reuse retain correct identity. Check user-created functions, PUBLIC privileges and view ownership. PostgreSQL network restrictions and cohort disclosure policy remain separate requirements.
+Use actual login connections to verify both views across tenants and within a tenant across source and organisation combinations. Check unmapped logins, tenant mappings with no scopes, direct table and write access, switching role, and reconnect and pool reuse. The disposable PostgreSQL test covers the database view predicates and basic grants. Inclusion in an approved scope and the synthetic flag do not establish provenance on their own. Customer-facing publication still requires reviewed contributor rules and an approved small-cohort disclosure policy. Keep the route restricted to synthetic evaluation until those controls exist.
 
 ## Private Workspace query route
 

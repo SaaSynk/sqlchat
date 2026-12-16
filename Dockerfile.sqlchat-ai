@@ -1,37 +1,38 @@
 # This is the dockerfile to run www.sqlchat.ai, in particular it injects the NEXT_PUBLIC_ vars at
 # BUILD time
-FROM node:18-alpine AS base
+FROM node:24-alpine AS base
+
+# Prisma needs OpenSSL during generation and in the runtime image.
+RUN apk add --no-cache openssl
 
 # Install dependencies only when needed
 FROM base AS deps
 # Check https://github.com/nodejs/docker-node/tree/b4117f9333da4138b03a546ec926ef50a31506c3#nodealpine to understand why libc6-compat might be needed.
-RUN apk add --no-cache libc6-compat
+RUN apk add --no-cache libc6-compat openssl-dev
 WORKDIR /app
 
 COPY package.json pnpm-lock.yaml* ./
-RUN yarn global add pnpm && pnpm i --frozen-lockfile
+RUN npm install --global pnpm@9.15.9 && pnpm install --frozen-lockfile
 
 # Rebuild the source code only when needed
-FROM base AS builder
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
+FROM deps AS builder
 COPY . .
 
 # Need to inject NEXT_PUBLIC at build time
 # https://github.com/vercel/next.js/issues/51575
-ENV NEXT_PUBLIC_STRIPE_PRICE_ID_PRO_1_MONTH_SUBSCRIPTION price_1O2clpAeLQYhEB73FPWr7JjV
-ENV NEXT_PUBLIC_STRIPE_PRICE_ID_PRO_3_MONTH_SUBSCRIPTION price_1NAE2hAeLQYhEB73FoF8WJPS
-ENV NEXT_PUBLIC_STRIPE_PRICE_ID_PRO_1_YEAR_SUBSCRIPTION price_1N96riAeLQYhEB73YPSL8GuV
-ENV NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY pk_live_JoPlkGsFcm2iHvy5a4JR5tia00vVXVJM8d
-ENV NEXT_PUBLIC_ALLOW_SELF_OPENAI_KEY true
+ENV NEXT_PUBLIC_STRIPE_PRICE_ID_PRO_1_MONTH_SUBSCRIPTION=price_1O2clpAeLQYhEB73FPWr7JjV
+ENV NEXT_PUBLIC_STRIPE_PRICE_ID_PRO_3_MONTH_SUBSCRIPTION=price_1NAE2hAeLQYhEB73FoF8WJPS
+ENV NEXT_PUBLIC_STRIPE_PRICE_ID_PRO_1_YEAR_SUBSCRIPTION=price_1N96riAeLQYhEB73YPSL8GuV
+ENV NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_live_JoPlkGsFcm2iHvy5a4JR5tia00vVXVJM8d
+ENV NEXT_PUBLIC_ALLOW_SELF_OPENAI_KEY=true
 
-RUN yarn run build
+RUN pnpm build
 
 # Production image, copy all the files and run next
 FROM base AS runner
 WORKDIR /app
 
-ENV NODE_ENV production
+ENV NODE_ENV=production
 
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
@@ -47,6 +48,6 @@ USER nextjs
 
 EXPOSE 3000
 
-ENV PORT 3000
+ENV PORT=3000
 
 CMD ["node", "server.js"]

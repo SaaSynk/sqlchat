@@ -1,13 +1,6 @@
-import { NextRequest } from "next/server";
+import type { NextApiRequest, NextApiResponse } from "next";
 
-export const config = {
-  runtime: "edge",
-};
-
-const handler = async (_: NextRequest) => {
-  return new Response("Hello world!", {
-    status: 200,
-  });
-};
-
-export default handler;
+export default function handler(_: NextApiRequest, res: NextApiResponse) {
+  res.setHeader("Content-Type", "text/plain;charset=UTF-8");
+  return res.status(200).send("Hello world!");
+}

@@ -74,7 +74,7 @@ export const useConnectionStore = create<ConnectionState>()(
               connectionId: connection.id,
               name: dbName,
               schemaList: [],
-            } as Database)
+            }) as Database
         );
         const databaseList = uniqBy(
           [...fetchedDatabaseList, ...state.databaseList],

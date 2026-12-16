@@ -11,7 +11,7 @@ CREATE TABLE fru_reporting.current_score_revision (
     run_id text NOT NULL,
     as_of timestamptz NOT NULL CHECK (as_of >= exported_at),
     engine_revision text NOT NULL CHECK (engine_revision ~ '^[a-f0-9]{40}$'),
-    test_data boolean NOT NULL CHECK (test_data IS TRUE),
+    test_data boolean NOT NULL,
     omitted_future_observations bigint NOT NULL CHECK (omitted_future_observations >= 0),
     content_sha256 text NOT NULL CHECK (content_sha256 ~ '^[a-f0-9]{64}$'),
     PRIMARY KEY (tenant_id, source_id, org_id)

@@ -44,4 +44,6 @@ jobs:
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1
           -f fru-db/000-synthetic-reporting-fixture.sql
           -f fru-db/001-tenant-reader.sql
+          -f fru-db/002-synthetic-only.sql
+          -f fru-db/003-reader-reporting-scopes.sql
           -f fru-db/isolation.test.sql
