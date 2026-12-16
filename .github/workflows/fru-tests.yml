@@ -1,0 +1,47 @@
+name: FRU SQLChat tests
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'fru/**']
+
+permissions:
+  contents: read
+
+jobs:
+  route-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run FRU route tests
+        run: node --test tests/*.test.* tests/security/*.test.*
+
+  postgres-isolation:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: fru_test_admin
+          POSTGRES_PASSWORD: test-only-password
+          POSTGRES_DB: fru_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fru_test_admin -d fru_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify tenant isolation in disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://fru_test_admin:test-only-password@localhost:5432/fru_test
+        run: >-
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1
+          -f fru-db/000-synthetic-reporting-fixture.sql
+          -f fru-db/001-tenant-reader.sql
+          -f fru-db/isolation.test.sql

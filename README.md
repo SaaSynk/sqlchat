@@ -8,6 +8,11 @@
 > Other application endpoints and upstream deployment instructions have not
 > been secured or validated for FRU. Do not deploy this checkout or connect it
 > to production data.
+>
+> The legacy `/api/chat` endpoint is also disabled. The agent tool and template
+> executor are experimental components, not connected to a live identity,
+> consent provider, database, or FRU Workspace. PostgreSQL isolation tests have
+> not yet been verified on a live database.
 
 ![SQL Chat banner](https://raw.githubusercontent.com/sqlchat/sqlchat/main/public/banner.webp)
 
