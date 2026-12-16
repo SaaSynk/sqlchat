@@ -1,3 +1,14 @@
+> **FRU evaluation only — database access disabled.** The four `/api/connection/`
+> endpoints (`execute`, `db`, `db_schema`, and `test`) return HTTP 503 for POST
+> requests. SQLChat cannot query or inspect databases in this checkout. This is
+> a temporary fail-closed safeguard, not a SharedIdentity integration or a
+> production security assessment. Keycloak authentication, Casbin/Cedar
+> authorization, server-controlled tenant connections, database-enforced
+> isolation, and network restrictions still need implementation and testing.
+> Other application endpoints and upstream deployment instructions have not
+> been secured or validated for FRU. Do not deploy this checkout or connect it
+> to production data.
+
 ![SQL Chat banner](https://raw.githubusercontent.com/sqlchat/sqlchat/main/public/banner.webp)
 
 <div align="center">
