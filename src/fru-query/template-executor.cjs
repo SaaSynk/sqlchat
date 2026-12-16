@@ -1,5 +1,6 @@
 "use strict";
 const { createHash } = require("node:crypto");
+const { disclosureFor, disclose } = require("./disclosure.cjs");
 
 // This factory has no HTTP entry point. All dependencies and catalog data must be
 // constructed by trusted server startup; do not pass request-controlled objects.
@@ -21,7 +22,13 @@ function createTemplateExecutor({ catalog, resolveTenant, authorize, execute }) 
       throw new TypeError("Invalid catalog");
     templates.set(
       item.id,
-      Object.freeze({ id: item.id, datasetId: item.datasetId, sql: item.sql, params: Object.freeze([...item.params]) })
+      Object.freeze({
+        id: item.id,
+        datasetId: item.datasetId,
+        sql: item.sql,
+        params: Object.freeze([...item.params]),
+        disclosure: disclosureFor(item),
+      })
     );
   }
   return async function run({ token, templateId, params, taskRef, expectedPersonId }) {
@@ -29,7 +36,7 @@ function createTemplateExecutor({ catalog, resolveTenant, authorize, execute }) 
     try {
       if (typeof token !== "string" || !token || typeof templateId !== "string" || !Array.isArray(params)) return deny;
       const template = templates.get(templateId);
-      if (!template || params.length !== template.params.length) return deny;
+      if (!template?.disclosure || params.length !== template.params.length) return deny;
       const boundParams = [];
       for (let i = 0; i < params.length; i++) {
         const descriptor = Object.getOwnPropertyDescriptor(params, String(i));
@@ -43,7 +50,17 @@ function createTemplateExecutor({ catalog, resolveTenant, authorize, execute }) 
       const tenantId = await resolveTenant(token);
       if (typeof tenantId !== "string" || !tenantId) return deny;
       const digest = createHash("sha256")
-        .update(JSON.stringify([tenantId, template.datasetId, template.id, template.sql, boundParams]))
+        .update(
+          JSON.stringify([
+            tenantId,
+            template.datasetId,
+            template.id,
+            template.sql,
+            boundParams,
+            template.disclosure.classification,
+            template.disclosure.columns,
+          ])
+        )
         .digest("hex");
       const input = { token, tenantId, datasetId: template.datasetId, templateId: template.id, requestDigest: digest };
       if (taskRef !== undefined) input.taskRef = taskRef;
@@ -60,7 +77,20 @@ function createTemplateExecutor({ catalog, resolveTenant, authorize, execute }) 
           signal.aborted
         )
           throw new Error("Invalid authorization binding");
-        return execute({ tenantId, datasetId: template.datasetId, sql: template.sql, params: [...boundParams] }, signal);
+        const rows = await execute({ tenantId, datasetId: template.datasetId, sql: template.sql, params: [...boundParams] }, signal);
+        signal.throwIfAborted();
+        return disclose(
+          template.disclosure,
+          rows,
+          {
+            tenantId,
+            datasetId: template.datasetId,
+            templateId: template.id,
+            params: Object.freeze(boundParams),
+            requestDigest: digest,
+          },
+          signal
+        );
       });
     } catch {
       return deny;

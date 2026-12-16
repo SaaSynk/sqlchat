@@ -2,11 +2,11 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createTemplateExecutor } = require('../src/fru-query/template-executor.cjs');
-const catalog = [{id:'scores',datasetId:'pulse',sql:'SELECT $1',params:['string']}];
+const catalog = [{id:'scores',datasetId:'pulse',sql:'SELECT $1',params:['string'],disclosure:{classification:'synthetic',columns:['score']}}];
 test('binds server-owned tenant, SQL, dataset and immutable parameters to authorization', async () => {
   const params = ['original']; let requested; let executed;
-  const run = createTemplateExecutor({catalog, resolveTenant: async () => { params[0]='changed'; return 'tenant-a'; }, authorize: async (req, action) => { requested=req; return {kind:'executed',result:await action({...req,taskRef:null},new AbortController().signal)}; }, execute: async (q) => { executed=q; return 1; }});
-  assert.deepEqual(await run({token:'signed',templateId:'scores',params}),{kind:'executed',result:1});
+  const run = createTemplateExecutor({catalog, resolveTenant: async () => { params[0]='changed'; return 'tenant-a'; }, authorize: async (req, action) => { requested=req; return {kind:'executed',result:await action({...req,taskRef:null},new AbortController().signal)}; }, execute: async (q) => { executed=q; return [{score:1,test_data:true}]; }});
+  assert.deepEqual(await run({token:'signed',templateId:'scores',params}),{kind:'executed',result:[{score:1}]});
   assert.equal(requested.tenantId,'tenant-a'); assert.match(requested.requestDigest,/^[a-f0-9]{64}$/);
   assert.deepEqual(executed,{tenantId:'tenant-a',datasetId:'pulse',sql:'SELECT $1',params:['original']});
 });
