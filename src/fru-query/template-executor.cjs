@@ -1,40 +1,69 @@
-'use strict';
-const { createHash } = require('node:crypto');
+"use strict";
+const { createHash } = require("node:crypto");
 
 // This factory has no HTTP entry point. All dependencies and catalog data must be
 // constructed by trusted server startup; do not pass request-controlled objects.
 function createTemplateExecutor({ catalog, resolveTenant, authorize, execute }) {
-  if (!catalog || typeof resolveTenant !== 'function' || typeof authorize !== 'function' || typeof execute !== 'function') throw new TypeError('Missing trusted query dependencies');
+  if (!catalog || typeof resolveTenant !== "function" || typeof authorize !== "function" || typeof execute !== "function")
+    throw new TypeError("Missing trusted query dependencies");
   const templates = new Map();
   for (const item of catalog) {
-    if (!item || !/^[a-z][a-z0-9_-]{0,63}$/.test(item.id) || !/^[a-z][a-z0-9_-]{0,63}$/.test(item.datasetId) || typeof item.sql !== 'string' || !item.sql.trim() || !Array.isArray(item.params) || item.params.some(x => !['string','number','boolean'].includes(x)) || templates.has(item.id)) throw new TypeError('Invalid catalog');
-    templates.set(item.id, Object.freeze({ id: item.id, datasetId: item.datasetId, sql: item.sql, params: Object.freeze([...item.params]) }));
+    if (
+      !item ||
+      !/^[a-z][a-z0-9_-]{0,63}$/.test(item.id) ||
+      !/^[a-z][a-z0-9_-]{0,63}$/.test(item.datasetId) ||
+      typeof item.sql !== "string" ||
+      !item.sql.trim() ||
+      !Array.isArray(item.params) ||
+      item.params.some((x) => !["string", "number", "boolean"].includes(x)) ||
+      templates.has(item.id)
+    )
+      throw new TypeError("Invalid catalog");
+    templates.set(
+      item.id,
+      Object.freeze({ id: item.id, datasetId: item.datasetId, sql: item.sql, params: Object.freeze([...item.params]) })
+    );
   }
   return async function run({ token, templateId, params, taskRef }) {
-    const deny = { kind: 'denied' };
+    const deny = { kind: "denied" };
     try {
-      if (typeof token !== 'string' || !token || typeof templateId !== 'string' || !Array.isArray(params)) return deny;
+      if (typeof token !== "string" || !token || typeof templateId !== "string" || !Array.isArray(params)) return deny;
       const template = templates.get(templateId);
       if (!template || params.length !== template.params.length) return deny;
       const boundParams = [];
       for (let i = 0; i < params.length; i++) {
         const descriptor = Object.getOwnPropertyDescriptor(params, String(i));
-        if (!descriptor || !Object.hasOwn(descriptor, 'value')) return deny;
+        if (!descriptor || !Object.hasOwn(descriptor, "value")) return deny;
         const v = descriptor.value;
-        if (typeof v !== template.params[i] || (typeof v === 'number' && !Number.isFinite(v)) || (typeof v === 'string' && v.length > 1024)) return deny;
+        if (typeof v !== template.params[i] || (typeof v === "number" && !Number.isFinite(v)) || (typeof v === "string" && v.length > 1024))
+          return deny;
         boundParams.push(v);
       }
-      if (taskRef !== undefined && (typeof taskRef !== 'string' || !taskRef || taskRef.length > 128)) return deny;
+      if (taskRef !== undefined && (typeof taskRef !== "string" || !taskRef || taskRef.length > 128)) return deny;
       const tenantId = await resolveTenant(token);
-      if (typeof tenantId !== 'string' || !tenantId) return deny;
-      const digest = createHash('sha256').update(JSON.stringify([tenantId, template.datasetId, template.id, template.sql, boundParams])).digest('hex');
+      if (typeof tenantId !== "string" || !tenantId) return deny;
+      const digest = createHash("sha256")
+        .update(JSON.stringify([tenantId, template.datasetId, template.id, template.sql, boundParams]))
+        .digest("hex");
       const input = { token, tenantId, datasetId: template.datasetId, templateId: template.id, requestDigest: digest };
       if (taskRef !== undefined) input.taskRef = taskRef;
       return await authorize(input, async (binding, signal) => {
-        if (!binding || binding.tenantId !== tenantId || binding.datasetId !== template.datasetId || binding.templateId !== template.id || binding.requestDigest !== digest || binding.taskRef !== (taskRef ?? null) || !signal || signal.aborted) throw new Error('Invalid authorization binding');
+        if (
+          !binding ||
+          binding.tenantId !== tenantId ||
+          binding.datasetId !== template.datasetId ||
+          binding.templateId !== template.id ||
+          binding.requestDigest !== digest ||
+          binding.taskRef !== (taskRef ?? null) ||
+          !signal ||
+          signal.aborted
+        )
+          throw new Error("Invalid authorization binding");
         return execute({ tenantId, datasetId: template.datasetId, sql: template.sql, params: [...boundParams] }, signal);
       });
-    } catch { return deny; }
+    } catch {
+      return deny;
+    }
   };
 }
 module.exports = { createTemplateExecutor };
