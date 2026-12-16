@@ -2,6 +2,23 @@
 const { createHash } = require("node:crypto");
 const { disclosureFor, disclose } = require("./disclosure.cjs");
 
+// Trusted task enrollment and query execution must hash the same catalog entry.
+function reportingRequestDigest(tenantId, template, params) {
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        tenantId,
+        template.datasetId,
+        template.id,
+        template.sql,
+        params,
+        template.disclosure.classification,
+        template.disclosure.columns,
+      ])
+    )
+    .digest("hex");
+}
+
 // This factory has no HTTP entry point. All dependencies and catalog data must be
 // constructed by trusted server startup; do not pass request-controlled objects.
 function createTemplateExecutor({ catalog, resolveTenant, authorize, execute }) {
@@ -49,19 +66,7 @@ function createTemplateExecutor({ catalog, resolveTenant, authorize, execute }) 
       if (taskRef !== undefined && (typeof taskRef !== "string" || !taskRef || taskRef.length > 128)) return deny;
       const tenantId = await resolveTenant(token);
       if (typeof tenantId !== "string" || !tenantId) return deny;
-      const digest = createHash("sha256")
-        .update(
-          JSON.stringify([
-            tenantId,
-            template.datasetId,
-            template.id,
-            template.sql,
-            boundParams,
-            template.disclosure.classification,
-            template.disclosure.columns,
-          ])
-        )
-        .digest("hex");
+      const digest = reportingRequestDigest(tenantId, template, boundParams);
       const input = { token, tenantId, datasetId: template.datasetId, templateId: template.id, requestDigest: digest };
       if (taskRef !== undefined) input.taskRef = taskRef;
       if (expectedPersonId !== undefined) input.expectedPersonId = expectedPersonId;
@@ -97,4 +102,4 @@ function createTemplateExecutor({ catalog, resolveTenant, authorize, execute }) 
     }
   };
 }
-module.exports = { createTemplateExecutor };
+module.exports = { createTemplateExecutor, reportingRequestDigest };
