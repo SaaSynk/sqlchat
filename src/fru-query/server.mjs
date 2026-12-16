@@ -30,10 +30,14 @@ export async function startSqlQueryServer(config = {}) {
     // selected by trusted UI/session or task state. The gate verifies the token.
     bind({ token, tenantId, taskRef } = {}) {
       if (
-        typeof token !== "string" || !token || token.length > 32_000 ||
-        typeof tenantId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(tenantId) ||
+        typeof token !== "string" ||
+        !token ||
+        token.length > 32_000 ||
+        typeof tenantId !== "string" ||
+        !/^[A-Za-z0-9_-]{1,64}$/.test(tenantId) ||
         (taskRef !== undefined && (typeof taskRef !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(taskRef)))
-      ) return deniedTool;
+      )
+        return deniedTool;
       const run = createTemplateExecutor({ catalog: reportingTemplates, resolveTenant: () => tenantId, authorize, execute });
       return createQueryTool({ execute: ({ templateId, params }) => run({ token, taskRef, templateId, params }) });
     },

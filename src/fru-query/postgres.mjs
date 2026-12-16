@@ -7,16 +7,25 @@ function validateReaders(entries) {
   const loginRoles = new Set();
   for (const { tenantId, host, port = 5432, database, user, password, ca } of entries) {
     if (
-      typeof tenantId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(tenantId) ||
+      typeof tenantId !== "string" ||
+      !/^[A-Za-z0-9_-]{1,64}$/.test(tenantId) ||
       [host, database, user, password].some((value) => typeof value !== "string" || !value) ||
       host.startsWith("/") ||
-      !Number.isInteger(port) || port < 1 || port > 65535 ||
+      !Number.isInteger(port) ||
+      port < 1 ||
+      port > 65535 ||
       (ca !== undefined && (typeof ca !== "string" || !ca)) ||
-      readers.has(tenantId) || loginRoles.has(user)
-    ) throw new TypeError("Invalid reporting reader configuration");
+      readers.has(tenantId) ||
+      loginRoles.has(user)
+    )
+      throw new TypeError("Invalid reporting reader configuration");
     loginRoles.add(user);
     readers.set(tenantId, {
-      host, port, database, user, password,
+      host,
+      port,
+      database,
+      user,
+      password,
       ssl: { rejectUnauthorized: true, ca, checkServerIdentity: (_hostname, cert) => checkServerIdentity(host, cert) },
       connectionTimeoutMillis: timeoutMs,
       statement_timeout: timeoutMs,
