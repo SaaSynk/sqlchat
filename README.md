@@ -3,7 +3,8 @@
 > requests. The legacy `/api/chat` endpoint is also disabled. The [server-only
 > query gateway](fru-db/README.md) composes the SharedIdentity SQL gate, the
 > server-owned template executor, and tenant-specific PostgreSQL logins. It denies
-> queries by default because this checkout has no trusted SQL grant authority.
+> queries by default. Enable the private reporting route only with trusted local
+> configuration and synthetic data.
 > Other application endpoints and upstream deployment instructions have not
 > been secured or validated for FRU. Do not deploy this checkout or connect it
 > to production data.

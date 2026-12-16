@@ -24,7 +24,7 @@ function createTemplateExecutor({ catalog, resolveTenant, authorize, execute }) 
       Object.freeze({ id: item.id, datasetId: item.datasetId, sql: item.sql, params: Object.freeze([...item.params]) })
     );
   }
-  return async function run({ token, templateId, params, taskRef }) {
+  return async function run({ token, templateId, params, taskRef, expectedPersonId }) {
     const deny = { kind: "denied" };
     try {
       if (typeof token !== "string" || !token || typeof templateId !== "string" || !Array.isArray(params)) return deny;
@@ -47,6 +47,7 @@ function createTemplateExecutor({ catalog, resolveTenant, authorize, execute }) 
         .digest("hex");
       const input = { token, tenantId, datasetId: template.datasetId, templateId: template.id, requestDigest: digest };
       if (taskRef !== undefined) input.taskRef = taskRef;
+      if (expectedPersonId !== undefined) input.expectedPersonId = expectedPersonId;
       return await authorize(input, async (binding, signal) => {
         if (
           !binding ||

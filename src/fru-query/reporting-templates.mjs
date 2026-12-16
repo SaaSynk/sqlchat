@@ -7,7 +7,7 @@ export const reportingTemplates = Object.freeze([
           FROM fru_sqlchat.pulse_unit_scores
           WHERE tenant_id = $1 AND score IS NOT NULL
           ORDER BY score, source_id, org_id, unit_id
-          LIMIT 50`,
+          LIMIT 10`,
   }),
   Object.freeze({
     id: "pulse-unit-coverage",
