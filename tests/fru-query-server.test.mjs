@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { test } from "node:test";
+import { createPostgresExecutor } from "../src/fru-query/postgres.mjs";
+import { reportingTemplates } from "../src/fru-query/reporting-templates.mjs";
+import { startSqlQueryServer } from "../src/fru-query/server.mjs";
+
+test("trusted startup without a grant authority always returns a denial", async () => {
+  const gateway = await startSqlQueryServer();
+  const tool = gateway.bind({ token: "access-token", tenantId: "tenant-a", taskRef: "agent-task" });
+  const query = { templateId: "pulse-lowest-unit-scores", params: [] };
+  assert.deepEqual(await tool.execute(query), { kind: "denied" });
+  await assert.rejects(tool.execute({ ...query, tenantId: "tenant-b" }), TypeError);
+  await assert.rejects(tool.execute({ ...query, token: "new-token" }), TypeError);
+});
+
+test("execution selects the authorized tenant login and binds the tenant and model values separately", async () => {
+  const calls = [];
+  class Client extends EventEmitter {
+    constructor(options) { super(); calls.push(options); }
+    async connect() { calls.push("connect"); }
+    async query(statement) { calls.push(statement); return { rows: [{ unit_id: "unit-a" }] }; }
+    async end() { calls.push("end"); }
+  }
+  const a = { tenantId: "tenant-a", host: "reporting.internal", database: "reporting", user: "reader_a", password: "test-only" };
+  const b = { ...a, tenantId: "tenant-b", user: "reader_b" };
+  assert.throws(() => createPostgresExecutor(Client, [a, { ...b, user: a.user }]), TypeError);
+  const execute = createPostgresExecutor(Client, [a, b]);
+  const template = reportingTemplates.find(({ id }) => id === "pulse-unit-coverage");
+  const params = ["a unit's ID"];
+  const signal = new AbortController().signal;
+  assert.deepEqual(await execute({ tenantId: "tenant-b", sql: template.sql, params }, signal), [{ unit_id: "unit-a" }]);
+  assert.equal(calls[0].user, b.user);
+  assert.equal(calls[0].ssl.rejectUnauthorized, true);
+  const verify = calls[0].ssl.checkServerIdentity;
+  assert.equal(verify("localhost", { subjectaltname: "DNS:reporting.internal" }), undefined);
+  assert.equal(verify("localhost", { subjectaltname: "DNS:localhost" }).code, "ERR_TLS_CERT_ALTNAME_INVALID");
+  assert.deepEqual(calls.slice(1), ["connect", "BEGIN READ ONLY", { text: template.sql, values: ["tenant-b", ...params] }, "COMMIT", "end"]);
+  await assert.rejects(execute({ tenantId: "tenant-x", sql: template.sql, params }, signal), /unavailable/);
+  assert.equal(calls.length, 6);
+});
+
+test("authorization lease expiry closes the connection and discards in-flight rows", async () => {
+  const controller = new AbortController();
+  const calls = [];
+  class Client extends EventEmitter {
+    async connect() {}
+    async query(statement) {
+      calls.push(typeof statement === "string" ? statement : "template");
+      if (typeof statement === "object") controller.abort();
+      return { rows: [{ unit_id: "unit-a" }] };
+    }
+    async end() { calls.push("end"); }
+  }
+  const execute = createPostgresExecutor(Client, [{ tenantId: "tenant-a", host: "reporting.internal", database: "reporting", user: "reader_a", password: "test-only" }]);
+  await assert.rejects(execute({ tenantId: "tenant-a", sql: reportingTemplates[0].sql, params: [] }, controller.signal), { name: "AbortError" });
+  assert.deepEqual(calls, ["BEGIN READ ONLY", "template", "end"]);
+});
+
+test("authorization expiry during disconnect prevents delivery of completed query rows", async () => {
+  const controller = new AbortController();
+  let forceClosed = false;
+  class Client extends EventEmitter {
+    connection = { stream: { destroy() { forceClosed = true; } } };
+    async connect() {}
+    async query() { return { rows: [{ unit_id: "unit-a" }] }; }
+    async end() { controller.abort(); assert.equal(forceClosed, true); }
+  }
+  const execute = createPostgresExecutor(Client, [{ tenantId: "tenant-a", host: "reporting.internal", database: "reporting", user: "reader_a", password: "test-only" }]);
+  await assert.rejects(execute({ tenantId: "tenant-a", sql: reportingTemplates[0].sql, params: [] }, controller.signal), { name: "AbortError" });
+});
+
+test("expiry during connection setup closes once setup completes and runs no query", async () => {
+  const controller = new AbortController();
+  const calls = [];
+  class Client extends EventEmitter {
+    connection = { stream: { destroy: () => {
+      calls.push("destroy");
+      this.emit("socket-closed");
+    } } };
+    async connect() {
+      calls.push("connect-start");
+      controller.abort();
+      await Promise.resolve();
+      calls.push("connect-end");
+    }
+    async query() { assert.fail("expired connection must never run a query"); }
+    async end() {
+      calls.push("end");
+      await new Promise((resolve) => this.once("socket-closed", resolve));
+    }
+  }
+  const execute = createPostgresExecutor(Client, [{ tenantId: "tenant-a", host: "reporting.internal", database: "reporting", user: "reader_a", password: "test-only" }]);
+  await assert.rejects(execute({ tenantId: "tenant-a", sql: reportingTemplates[0].sql, params: [] }, controller.signal), { name: "AbortError" });
+  assert.deepEqual(calls, ["connect-start", "connect-end", "end", "destroy"]);
+});

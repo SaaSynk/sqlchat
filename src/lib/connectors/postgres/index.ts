@@ -64,7 +64,7 @@ const execute = async (connection: Connection, databaseName: string, statement: 
 
   const executionResult: ExecutionResult = {
     rawResult: rows,
-    affectedRows: rowCount,
+    affectedRows: rowCount ?? undefined,
   };
   // For those SELECT statement, we should set the affectedRows to undefined.
   if (executionResult.rawResult.length === rowCount) {

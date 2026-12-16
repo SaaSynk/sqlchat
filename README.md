@@ -1,3 +1,14 @@
+> **FRU evaluation only — database access disabled.** The four `/api/connection/`
+> endpoints (`execute`, `db`, `db_schema`, and `test`) return HTTP 503 for POST
+> requests. The legacy `/api/chat` endpoint is also disabled. The [server-only
+> query gateway](fru-db/README.md) composes the SharedIdentity SQL gate, the
+> server-owned template executor, and tenant-specific PostgreSQL logins. It denies
+> queries by default. Enable the private reporting route only with trusted local
+> configuration and synthetic data.
+> Other application endpoints and upstream deployment instructions have not
+> been secured or validated for FRU. Do not deploy this checkout or connect it
+> to production data.
+
 ![SQL Chat banner](https://raw.githubusercontent.com/sqlchat/sqlchat/main/public/banner.webp)
 
 <div align="center">
