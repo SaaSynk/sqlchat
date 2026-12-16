@@ -1,6 +1,8 @@
 "use strict";
 
+const { createHash } = require("node:crypto");
 const minimumDistinctPeople = 10;
+const reportingId = (value) => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
 const privateColumns = new Set([
   "test_data",
   "constructor",
@@ -13,7 +15,7 @@ const privateColumns = new Set([
 const privatePeopleColumns = new Set(["cases", "numerator", "denominator", "num", "den"]);
 
 function disclosureFor(item) {
-  const { classification, columns, verifyPeopleRelease } = item.disclosure ?? {};
+  const { classification, columns, policyVersion, verifyNonPersonalRelease, verifyPeopleRelease } = item.disclosure ?? {};
   if (
     !Array.isArray(columns) ||
     !columns.length ||
@@ -30,14 +32,25 @@ function disclosureFor(item) {
   }
   const { subject, personLinked } = item.disclosure;
   const isOperational = subject === "transaction" || subject === "workflow";
+  const { sourceId, orgId, snapshotId } = item.scope ?? {};
   if (
     classification !== "synthetic" &&
-    !(classification === "non-personal" && isOperational && personLinked === false) &&
-    !(classification === "people-related" && typeof verifyPeopleRelease === "function")
+    (![sourceId, orgId, snapshotId, policyVersion].every(reportingId) ||
+      (!(classification === "non-personal" && isOperational && personLinked === false && typeof verifyNonPersonalRelease === "function") &&
+        !(classification === "people-related" && typeof verifyPeopleRelease === "function")))
   ) {
     return undefined;
   }
-  return Object.freeze({ classification, columns: Object.freeze([...columns]), verifyPeopleRelease });
+  const scope = classification === "synthetic" ? undefined : Object.freeze({ sourceId, orgId, snapshotId });
+  return Object.freeze({
+    classification,
+    columns: Object.freeze([...columns]),
+    scope,
+    policyVersion,
+    subject,
+    verifyNonPersonalRelease,
+    verifyPeopleRelease,
+  });
 }
 
 function valueForRelease(value) {
@@ -46,7 +59,7 @@ function valueForRelease(value) {
   throw new Error("Invalid reporting value");
 }
 
-async function disclose({ classification, columns, verifyPeopleRelease }, rows, context, signal) {
+async function disclose({ classification, columns, verifyNonPersonalRelease, verifyPeopleRelease }, rows, context, signal) {
   if (!Array.isArray(rows)) throw new Error("Invalid reporting result");
   const report = [];
   for (const row of rows) {
@@ -67,11 +80,34 @@ async function disclose({ classification, columns, verifyPeopleRelease }, rows, 
     report.push(Object.freeze(visible));
   }
 
-  if (classification === "people-related") {
-    // A trusted, template-specific verifier must cover this exact report and its
-    // overlapping releases. Each count is the minimum across all values and
-    // groups disclosed by its row. A verifier can decline by returning no proof.
-    const proof = await verifyPeopleRelease({ report: Object.freeze(report), sourceRows: rows, ...context }, signal);
+  if (classification !== "synthetic") {
+    // An empty people report can disclose the absence of a group without
+    // supplying any releasable cohort. Give it the usual denial response.
+    if (classification === "people-related" && report.length === 0) throw new Error("Reporting disclosure denied");
+
+    // Bind trusted evidence to the exact request and projected output. Overlap
+    // and other releases can expose a person even when every individual answer
+    // passes its cohort threshold. The deployment verifier owns that assessment.
+    const reportDigest = createHash("sha256").update(JSON.stringify(report)).digest("hex");
+    const verify = classification === "people-related" ? verifyPeopleRelease : verifyNonPersonalRelease;
+    const proof = await verify({ ...context, report: Object.freeze(report), sourceRows: rows, reportDigest }, signal);
+    if (
+      !proof ||
+      Object.getOwnPropertyDescriptor(proof, "requestDigest")?.value !== context.requestDigest ||
+      Object.getOwnPropertyDescriptor(proof, "reportDigest")?.value !== reportDigest ||
+      Object.getOwnPropertyDescriptor(proof, "scopeConfirmed")?.value !== true
+    ) {
+      throw new Error("Reporting disclosure denied");
+    }
+    if (classification === "non-personal") {
+      // This certifies the content and context are non-linkable, not merely
+      // that the template was labeled as an operational source.
+      if (Object.getOwnPropertyDescriptor(proof, "nonPersonal")?.value !== true) throw new Error("Reporting disclosure denied");
+      signal.throwIfAborted();
+      return report;
+    }
+
+    // Each count is the minimum across all values and groups disclosed by a row.
     const counts = proof && Object.getOwnPropertyDescriptor(proof, "minimumDistinctPeopleByRow")?.value;
     if (
       !Array.isArray(counts) ||
@@ -90,4 +126,4 @@ async function disclose({ classification, columns, verifyPeopleRelease }, rows, 
   return report;
 }
 
-module.exports = { disclosureFor, disclose };
+module.exports = { disclosureFor, disclose, reportingId };
