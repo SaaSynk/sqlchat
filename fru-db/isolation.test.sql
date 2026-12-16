@@ -20,7 +20,7 @@ SET SESSION AUTHORIZATION fru_test_reader_a;
 DO $$ BEGIN
  IF (SELECT count(*) FROM fru_sqlchat.pulse_unit_scores) <> 1 OR EXISTS (SELECT FROM fru_sqlchat.pulse_unit_scores WHERE tenant_id <> 'tenant-a') THEN RAISE EXCEPTION 'reader A unit leak'; END IF;
  IF (SELECT count(*) FROM fru_sqlchat.pulse_kpi_scores) <> 1 OR EXISTS (SELECT FROM fru_sqlchat.pulse_kpi_scores WHERE tenant_id <> 'tenant-a') THEN RAISE EXCEPTION 'reader A KPI leak'; END IF;
- IF has_table_privilege(session_user, 'fru_reporting.current_unit_score', 'SELECT') OR has_table_privilege(session_user, 'fru_sqlchat.reader_tenant', 'SELECT') OR has_table_privilege(session_user, 'fru_sqlchat.pulse_unit_scores', 'INSERT') THEN RAISE EXCEPTION 'reader A excessive privilege'; END IF;
+ IF has_table_privilege(session_user, (SELECT c.oid FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'fru_reporting' AND c.relname = 'current_unit_score'), 'SELECT') OR has_table_privilege(session_user, (SELECT c.oid FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'fru_sqlchat' AND c.relname = 'reader_tenant'), 'SELECT') OR has_table_privilege(session_user, 'fru_sqlchat.pulse_unit_scores', 'INSERT') THEN RAISE EXCEPTION 'reader A excessive privilege'; END IF;
 END $$;
 RESET SESSION AUTHORIZATION;
 SET SESSION AUTHORIZATION fru_test_reader_b;
