@@ -32,7 +32,7 @@ export function createReplayGuard(database) {
 
 export async function startSqlQueryHttp(configPath) {
   const config = JSON.parse(await readFile(absolute(configPath), "utf8"));
-  const { grantFile, gatewaySecretFile, reader, audience, sharedIdentityRoot } = config;
+  const { grantFile, gatewaySecretFile, reader, audience, sharedIdentityRoot, reportingCatalogFile } = config;
   if (typeof audience !== "string" || !/^fru-sqlchat-query-v1:[A-Za-z0-9_-]{1,64}$/.test(audience)) {
     throw new TypeError("Invalid SQL query audience");
   }
@@ -44,6 +44,12 @@ export async function startSqlQueryHttp(configPath) {
   const { createSqlGrantAuthority } = loadIdentity("@lcf/shared-identity/sql-query");
   const loadServerModule = serverRequire();
   const { DatabaseSync } = loadServerModule("node:sqlite");
+  // This module grants deployment code authority to veto or approve a live
+  // disclosure. Its path and contents are controlled by the trusted operator.
+  const additionalReportingTemplates = reportingCatalogFile === undefined
+    ? []
+    : loadServerModule(absolute(reportingCatalogFile));
+  if (!Array.isArray(additionalReportingTemplates)) throw new TypeError("Invalid live reporting catalog");
   const authority = createSqlGrantAuthority({ filename: grantFile, reader });
   let replayStore;
   try {
@@ -53,7 +59,10 @@ export async function startSqlQueryHttp(configPath) {
       auditFile: config.auditFile,
       policy: config.policy,
       tenantReaders: config.tenantReaders,
+      liveReaders: config.liveReaders,
       sharedIdentityRoot,
+      audience,
+      additionalReportingTemplates,
     });
     replayStore = new DatabaseSync(grantFile, { timeout: 2000 });
     return createSqlQueryRoute({

@@ -94,3 +94,46 @@ test("expiry during connection setup closes once setup completes and runs no que
   await assert.rejects(execute({ tenantId: "tenant-a", sql: reportingTemplates[0].sql, params: [] }, controller.signal), { name: "AbortError" });
   assert.deepEqual(calls, ["connect-start", "connect-end", "end", "destroy"]);
 });
+
+test("live SQL requires the exact authorized tenant, person, source and organization reader", async () => {
+  const clients = [];
+  class Client extends EventEmitter {
+    constructor(options) {
+      super();
+      clients.push({ options, queries: [] });
+    }
+    async connect() {}
+    async query(statement) {
+      clients.at(-1).queries.push(statement);
+      return { rows: [{ activity_count: 1 }] };
+    }
+    async end() {}
+  }
+  const reader = {
+    tenantId: "tenant-a", host: "reporting.internal", database: "reporting", user: "reader_a", password: "test-only",
+  };
+  const liveReader = { ...reader, user: "live_reader_a", personId: "user:a", sourceId: "source-a", orgId: "org-a" };
+  const execute = createPostgresExecutor(Client, [reader], [liveReader]);
+  const query = {
+    tenantId: "tenant-a",
+    sql: "SELECT activity_count FROM approved WHERE tenant_id = $1 AND source_id = $2 AND org_id = $3 AND snapshot_id = $4 AND period = $5",
+    params: ["period-a"],
+    liveScope: { personId: "user:a", sourceId: "source-a", orgId: "org-a", snapshotId: "snapshot-a" },
+  };
+  const signal = new AbortController().signal;
+  assert.deepEqual(await execute(query, signal), [{ activity_count: 1 }]);
+  assert.equal(clients[0].options.user, "live_reader_a");
+  assert.deepEqual(clients[0].queries, [
+    "BEGIN READ ONLY",
+    { text: query.sql, values: ["tenant-a", "source-a", "org-a", "snapshot-a", "period-a"] },
+    "COMMIT",
+  ]);
+
+  await assert.rejects(execute({ ...query, tenantId: "tenant-b" }, signal), /unavailable/);
+  for (const [field, value] of Object.entries({
+    personId: "user:b", sourceId: "source-b", orgId: "org-b",
+  })) {
+    await assert.rejects(execute({ ...query, liveScope: { ...query.liveScope, [field]: value } }, signal), /unavailable/);
+  }
+  assert.equal(clients.length, 1);
+});

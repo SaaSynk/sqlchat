@@ -1,11 +1,16 @@
 import { checkServerIdentity } from "node:tls";
+import { reportingId } from "./disclosure.cjs";
 
 const timeoutMs = 5_000;
 
-function validateReaders(entries) {
+function validateReaders(entries, loginRoles, live = false) {
   const readers = new Map();
-  const loginRoles = new Set();
-  for (const { tenantId, host, port = 5432, database, user, password, ca } of entries) {
+  for (const { tenantId, sourceId, orgId, personId, host, port = 5432, database, user, password, ca } of entries) {
+    if (live && (
+      typeof personId !== "string" || !/^user:[A-Za-z0-9_-]{1,200}$/.test(personId) ||
+      ![sourceId, orgId].every(reportingId)
+    )) throw new TypeError("Invalid live reporting reader scope");
+    const key = live ? JSON.stringify([tenantId, personId, sourceId, orgId]) : tenantId;
     if (
       typeof tenantId !== "string" ||
       !/^[A-Za-z0-9_-]{1,64}$/.test(tenantId) ||
@@ -15,12 +20,12 @@ function validateReaders(entries) {
       port < 1 ||
       port > 65535 ||
       (ca !== undefined && (typeof ca !== "string" || !ca)) ||
-      readers.has(tenantId) ||
+      readers.has(key) ||
       loginRoles.has(user)
     )
       throw new TypeError("Invalid reporting reader configuration");
     loginRoles.add(user);
-    readers.set(tenantId, {
+    readers.set(key, {
       host,
       port,
       database,
@@ -32,15 +37,20 @@ function validateReaders(entries) {
       application_name: "fru-sqlchat",
     });
   }
-  if (!readers.size) throw new TypeError("Reporting readers are not configured");
   return readers;
 }
 
-export function createPostgresExecutor(Client, tenantReaders) {
-  const readers = validateReaders(tenantReaders);
-  return async function execute({ tenantId, sql, params }, signal) {
+export function createPostgresExecutor(Client, tenantReaders, liveReaders = []) {
+  const loginRoles = new Set();
+  const readers = validateReaders(tenantReaders ?? [], loginRoles);
+  const scopedReaders = validateReaders(liveReaders, loginRoles, true);
+  if (!readers.size && !scopedReaders.size) throw new TypeError("Reporting readers are not configured");
+  return async function execute({ tenantId, sql, params, liveScope }, signal) {
     signal.throwIfAborted();
-    const reader = readers.get(tenantId);
+    // A missing live enrollment must never fall back to a tenant-wide login.
+    const reader = liveScope
+      ? scopedReaders.get(JSON.stringify([tenantId, liveScope.personId, liveScope.sourceId, liveScope.orgId]))
+      : readers.get(tenantId);
     if (!reader) throw Error("Reporting reader unavailable");
     const client = new Client(reader);
     // pg's end() waits for graceful shutdown when idle. Force its active
@@ -59,7 +69,10 @@ export function createPostgresExecutor(Client, tenantReaders) {
       signal.throwIfAborted();
       await client.query("BEGIN READ ONLY");
       signal.throwIfAborted();
-      ({ rows } = await client.query({ text: sql, values: [tenantId, ...params] }));
+      const values = liveScope
+        ? [tenantId, liveScope.sourceId, liveScope.orgId, liveScope.snapshotId, ...params]
+        : [tenantId, ...params];
+      ({ rows } = await client.query({ text: sql, values }));
       signal.throwIfAborted();
       await client.query("COMMIT");
     } finally {
