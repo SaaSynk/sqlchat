@@ -10,17 +10,17 @@ function reportingRequestDigest(tenantId, template, params, identity = {}) {
     const { audience, personId } = identity;
     const { sourceId, orgId, snapshotId } = template.scope ?? template.disclosure.scope ?? {};
     if (
-      typeof audience !== "string" || !/^fru-sqlchat-query-v1:[A-Za-z0-9_-]{1,64}$/.test(audience) ||
-      typeof personId !== "string" || !/^user:[A-Za-z0-9_-]{1,200}$/.test(personId) ||
+      typeof audience !== "string" ||
+      !/^fru-sqlchat-query-v1:[A-Za-z0-9_-]{1,64}$/.test(audience) ||
+      typeof personId !== "string" ||
+      !/^user:[A-Za-z0-9_-]{1,200}$/.test(personId) ||
       ![sourceId, orgId, snapshotId, policyVersion].every(reportingId)
     ) {
       throw new TypeError("Invalid live reporting grant scope");
     }
     fields.push(audience, personId, sourceId, orgId, snapshotId, policyVersion, subject);
   }
-  return createHash("sha256")
-    .update(JSON.stringify(fields))
-    .digest("hex");
+  return createHash("sha256").update(JSON.stringify(fields)).digest("hex");
 }
 
 // This factory has no HTTP entry point. All dependencies and catalog data must be

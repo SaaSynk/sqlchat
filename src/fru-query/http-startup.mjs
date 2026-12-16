@@ -46,9 +46,7 @@ export async function startSqlQueryHttp(configPath) {
   const { DatabaseSync } = loadServerModule("node:sqlite");
   // This module grants deployment code authority to veto or approve a live
   // disclosure. Its path and contents are controlled by the trusted operator.
-  const additionalReportingTemplates = reportingCatalogFile === undefined
-    ? []
-    : loadServerModule(absolute(reportingCatalogFile));
+  const additionalReportingTemplates = reportingCatalogFile === undefined ? [] : loadServerModule(absolute(reportingCatalogFile));
   if (!Array.isArray(additionalReportingTemplates)) throw new TypeError("Invalid live reporting catalog");
   const authority = createSqlGrantAuthority({ filename: grantFile, reader });
   let replayStore;

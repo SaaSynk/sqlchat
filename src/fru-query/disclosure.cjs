@@ -42,7 +42,15 @@ function disclosureFor(item) {
     return undefined;
   }
   const scope = classification === "synthetic" ? undefined : Object.freeze({ sourceId, orgId, snapshotId });
-  return Object.freeze({ classification, columns: Object.freeze([...columns]), scope, policyVersion, subject, verifyNonPersonalRelease, verifyPeopleRelease });
+  return Object.freeze({
+    classification,
+    columns: Object.freeze([...columns]),
+    scope,
+    policyVersion,
+    subject,
+    verifyNonPersonalRelease,
+    verifyPeopleRelease,
+  });
 }
 
 function valueForRelease(value) {

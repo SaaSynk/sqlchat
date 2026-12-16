@@ -12,16 +12,27 @@ const disabled = Object.freeze({ bind: () => deniedTool });
 // Call from a trusted Node server bootstrap. The authority, policy, audit and
 // PostgreSQL reader provisioning must be kept outside request and tool inputs.
 export async function startSqlQueryServer(config = {}) {
-  const { readGrant, reader, auditFile, policy, tenantReaders, liveReaders, sharedIdentityRoot, audience, additionalReportingTemplates = [] } = config;
+  const {
+    readGrant,
+    reader,
+    auditFile,
+    policy,
+    tenantReaders,
+    liveReaders,
+    sharedIdentityRoot,
+    audience,
+    additionalReportingTemplates = [],
+  } = config;
   if (typeof readGrant !== "function") return disabled;
   if (typeof auditFile !== "string" || !isAbsolute(auditFile)) throw new TypeError("Invalid SQL audit path");
   if (
     !Array.isArray(additionalReportingTemplates) ||
     additionalReportingTemplates.some((template) => !["non-personal", "people-related"].includes(template?.disclosure?.classification)) ||
-    (additionalReportingTemplates.length > 0 && (
-      !Array.isArray(liveReaders) || !liveReaders.length || typeof audience !== "string" ||
-      !/^fru-sqlchat-query-v1:[A-Za-z0-9_-]{1,64}$/.test(audience)
-    ))
+    (additionalReportingTemplates.length > 0 &&
+      (!Array.isArray(liveReaders) ||
+        !liveReaders.length ||
+        typeof audience !== "string" ||
+        !/^fru-sqlchat-query-v1:[A-Za-z0-9_-]{1,64}$/.test(audience)))
   ) {
     throw new TypeError("Invalid live reporting configuration");
   }
@@ -57,7 +68,9 @@ export async function startSqlQueryServer(config = {}) {
         (expectedPersonId !== undefined && (typeof expectedPersonId !== "string" || !/^user:[A-Za-z0-9_-]{1,200}$/.test(expectedPersonId)))
       )
         return deniedTool;
-      return createQueryTool({ execute: ({ templateId, params }) => run({ token, taskRef, expectedPersonId, templateId, params }, tenantId) });
+      return createQueryTool({
+        execute: ({ templateId, params }) => run({ token, taskRef, expectedPersonId, templateId, params }, tenantId),
+      });
     },
   });
 }

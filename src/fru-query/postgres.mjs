@@ -6,10 +6,8 @@ const timeoutMs = 5_000;
 function validateReaders(entries, loginRoles, live = false) {
   const readers = new Map();
   for (const { tenantId, sourceId, orgId, personId, host, port = 5432, database, user, password, ca } of entries) {
-    if (live && (
-      typeof personId !== "string" || !/^user:[A-Za-z0-9_-]{1,200}$/.test(personId) ||
-      ![sourceId, orgId].every(reportingId)
-    )) throw new TypeError("Invalid live reporting reader scope");
+    if (live && (typeof personId !== "string" || !/^user:[A-Za-z0-9_-]{1,200}$/.test(personId) || ![sourceId, orgId].every(reportingId)))
+      throw new TypeError("Invalid live reporting reader scope");
     const key = live ? JSON.stringify([tenantId, personId, sourceId, orgId]) : tenantId;
     if (
       typeof tenantId !== "string" ||
@@ -69,9 +67,7 @@ export function createPostgresExecutor(Client, tenantReaders, liveReaders = []) 
       signal.throwIfAborted();
       await client.query("BEGIN READ ONLY");
       signal.throwIfAborted();
-      const values = liveScope
-        ? [tenantId, liveScope.sourceId, liveScope.orgId, liveScope.snapshotId, ...params]
-        : [tenantId, ...params];
+      const values = liveScope ? [tenantId, liveScope.sourceId, liveScope.orgId, liveScope.snapshotId, ...params] : [tenantId, ...params];
       ({ rows } = await client.query({ text: sql, values }));
       signal.throwIfAborted();
       await client.query("COMMIT");
