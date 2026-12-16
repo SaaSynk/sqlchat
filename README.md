@@ -1,18 +1,12 @@
 > **FRU evaluation only — database access disabled.** The four `/api/connection/`
 > endpoints (`execute`, `db`, `db_schema`, and `test`) return HTTP 503 for POST
-> requests. SQLChat cannot query or inspect databases in this checkout. This is
-> a temporary fail-closed safeguard, not a SharedIdentity integration or a
-> production security assessment. Keycloak authentication, Casbin/Cedar
-> authorization, server-controlled tenant connections, database-enforced
-> isolation, and network restrictions still need implementation and testing.
+> requests. The legacy `/api/chat` endpoint is also disabled. The [server-only
+> query gateway](fru-db/README.md) composes the SharedIdentity SQL gate, the
+> server-owned template executor, and tenant-specific PostgreSQL logins. It denies
+> queries by default because this checkout has no trusted SQL grant authority.
 > Other application endpoints and upstream deployment instructions have not
 > been secured or validated for FRU. Do not deploy this checkout or connect it
 > to production data.
->
-> The legacy `/api/chat` endpoint is also disabled. The agent tool and template
-> executor are experimental components, not connected to a live identity,
-> consent provider, database, or FRU Workspace. PostgreSQL isolation tests have
-> not yet been verified on a live database.
 
 ![SQL Chat banner](https://raw.githubusercontent.com/sqlchat/sqlchat/main/public/banner.webp)
 

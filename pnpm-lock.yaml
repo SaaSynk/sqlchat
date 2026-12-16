@@ -101,6 +101,9 @@ importers:
       nodemailer:
         specifier: ^6.9.1
         version: 6.9.14
+      pg:
+        specifier: ^8.10.0
+        version: 8.12.0
       react:
         specifier: ^18.2.0
         version: 18.3.1
@@ -219,9 +222,6 @@ importers:
       mysql2:
         specifier: ^3.2.0
         version: 3.10.2
-      pg:
-        specifier: ^8.10.0
-        version: 8.12.0
       postcss:
         specifier: ^8.4.20
         version: 8.4.39
