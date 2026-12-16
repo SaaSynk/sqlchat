@@ -15,6 +15,9 @@ export async function startSqlQueryServer(config = {}) {
   const { readGrant, reader, auditFile, policy, tenantReaders, sharedIdentityRoot } = config;
   if (typeof readGrant !== "function") return disabled;
   if (typeof auditFile !== "string" || !isAbsolute(auditFile)) throw new TypeError("Invalid SQL audit path");
+  if (reportingTemplates.some((template) => template.disclosure?.classification !== "synthetic")) {
+    throw new TypeError("SQLChat reporting requires synthetic templates");
+  }
 
   const loadIdentity = serverRequire(sharedIdentityRoot);
   const { createSqlQueryAuthorizer } = loadIdentity("@lcf/shared-identity/sql-query");

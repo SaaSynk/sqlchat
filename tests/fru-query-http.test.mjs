@@ -9,6 +9,8 @@ import { test } from "node:test";
 import { createQueryTool } from "../src/fru-agent/query-tool.mjs";
 import { createSqlQueryRoute } from "../src/fru-query/http-route.mjs";
 import { createReplayGuard, queryHttp } from "../src/fru-query/http-startup.mjs";
+import { reportingTemplates } from "../src/fru-query/reporting-templates.mjs";
+import { createTemplateExecutor } from "../src/fru-query/template-executor.cjs";
 
 const secret = randomBytes(32);
 const audience = "fru-sqlchat-query-v1:test";
@@ -147,6 +149,43 @@ test("duplicate signed context cannot enter the query gate from another SQLite c
     second.close();
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("the private route only releases the approved projection and withholds mixed synthetic and live rows", async () => {
+  const template = reportingTemplates.find(({ id }) => id === input.templateId);
+  const fields = {
+    source_id: "synthetic",
+    org_id: "org-a",
+    unit_id: "unit-a",
+    score: 2,
+    confidence: 1,
+    run_id: "revision-1",
+    data_as_of: "2026-12-16T00:00:00.000Z",
+    engine_revision: "a".repeat(40),
+  };
+  const synthetic = { ...fields, test_data: true, person_id: "internal-id", cases: 17 };
+  let rows = [synthetic];
+  const gateway = {
+    bind({ tenantId, ...claims }) {
+      const run = createTemplateExecutor({
+        catalog: [template],
+        resolveTenant: () => tenantId,
+        authorize: async (req, action) => ({ kind: "executed", result: await action(req, new AbortController().signal) }),
+        execute: async () => rows,
+      });
+      return createQueryTool({ execute: (query) => run({ ...claims, ...query }) });
+    },
+  };
+  const route = createSqlQueryRoute({ gateway, audience, secret, spendNonce: () => true });
+  const approved = await route(request(), response());
+  assert.equal(approved.code, 200);
+  assert.deepEqual(approved.body, { kind: "executed", result: [fields] });
+
+  rows = [synthetic, { ...synthetic, test_data: false, source_id: "live" }];
+  const mixed = await route(request(), response());
+  assert.equal(mixed.code, 403);
+  assert.deepEqual(mixed.body, { kind: "denied" });
+  assert.equal(mixed.headers["Cache-Control"], "no-store");
 });
 
 test("live handler remains unavailable without trusted startup configuration", async () => {

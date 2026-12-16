@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTemplateExecutor } from '../../src/fru-query/template-executor.cjs';
 
-const catalog = [{ id: 'unit', datasetId: 'scores', sql: 'SELECT * FROM scores WHERE unit = $1', params: ['string'] }];
+const catalog = [{ id: 'unit', datasetId: 'scores', sql: 'SELECT * FROM scores WHERE unit = $1', params: ['string'], disclosure: { classification: 'synthetic', columns: ['score'] } }];
 const input = () => ({ token: 'token', templateId: 'unit', params: ['unit-a'] });
 
 test('missing, sparse, accessor or invalid parameters never reach authorization or database', async () => {
@@ -28,12 +28,12 @@ test('parameters are snapshotted before asynchronous tenant resolution', async (
   let release;
   let observed;
   const gate = new Promise(resolve => { release = resolve; });
-  const run = createTemplateExecutor({ catalog, resolveTenant: async () => { await gate; return 'tenant-a'; }, authorize: async (binding, execute) => execute({ ...binding, taskRef: null }, new AbortController().signal), execute: async query => { observed = query.params; return 'ok'; } });
+  const run = createTemplateExecutor({ catalog, resolveTenant: async () => { await gate; return 'tenant-a'; }, authorize: async (binding, execute) => execute({ ...binding, taskRef: null }, new AbortController().signal), execute: async query => { observed = query.params; return [{ score: 1, test_data: true }]; } });
   const request = input();
   const pending = run(request);
   request.params[0] = 'other';
   release();
-  assert.equal(await pending, 'ok');
+  assert.deepEqual(await pending, [{ score: 1 }]);
   assert.deepEqual(observed, ['unit-a']);
 });
 

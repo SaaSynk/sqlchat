@@ -1,5 +1,18 @@
 # Synthetic SQLChat reporting isolation
 
+## FRU BI disclosure policy
+
+Karthi approved the following direction on 16 December 2026. **The live-data controls are not yet implemented or accepted; this gateway remains synthetic-only.**
+
+- People-related results include information that identifies or describes a beneficiary, customer, client, or other person directly or indirectly, including a linked transaction or workflow. Release a people-related aggregate only with verified evidence of at least **10 distinct people** in the exact authorized population, metric, filters, time window, and snapshot. Ten transactions are not ten people. Pulse denominators and `cases` are not verified distinct-person counts.
+- Prevent inference from totals, complements, overlapping filters, time periods, prior answers, exports, or derived values. When safe complementary suppression cannot be established, withhold the relevant total or release group. Suppressed information must not leak through counts, labels, SQL results, metadata, exports, or generated explanations.
+- A count of one is permitted for explicitly classified non-personal transaction or workflow data when the content and context cannot identify or describe a person. Unknown classification, missing evidence, or uncertain inference safety must fail closed.
+- Grant each person explicit tenant, source, and organization access. An agent receives no more than the intersection of the person's access and the agent's own Casbin and Cedar permissions.
+
+Assistant UI is the BI interaction layer. Keep reviewable evidence behind each answer: authorized source and scope, metric definition, filters, period and freshness, query or approved template and parameters, disclosure decision, and audit trail. Evidence must itself respect disclosure and access controls. These requirements do not establish anonymity or authorize live-data use by themselves. The shared standing record is [FRU BI reporting and disclosure policy](https://github.com/Lighthouse-Communities-Foundation/fru-platform-notes/blob/main/records/2026-12-16-fru-bi-reporting-disclosure-policy.md).
+
+Before enabling live output, an independently reviewed verifier must bind evidence to the exact tenant, source, organization, audience, metric, filters, period and data revision; demonstrate complete coverage and distinct-person provenance for every disclosed group and value; and account atomically for overlapping answers, revisions, users, sessions and external releases. Reject the whole unsafe result, including metadata. No live verifier or non-personal live catalog is currently enabled. The existing authorization audit is not by itself evidence that a result passed disclosure review.
+
 The two SQLChat views expose current synthetic Pulse aggregates from `fru-insite-publication/superset-delivery/001-current-pulse-scores.sql`. They filter by the authenticated PostgreSQL login (`session_user`) and an explicitly approved combination of tenant, publication source and organisation. A login without an approved combination receives zero rows.
 
 Apply the three numbered reader migrations (`001` through `003`) in order, after the publication database migration, as a trusted owner. The `000` fixture is for isolation tests only. Upgrading a database that already uses tenant-only readers requires re-enrolling each reviewed source and organisation combination in `reader_reporting_scope`. Leave query service disabled until migration and access verification are complete.
