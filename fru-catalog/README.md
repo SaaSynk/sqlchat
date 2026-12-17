@@ -1,0 +1,5 @@
+# Pulse reporting catalog
+
+`pulse-catalog.json` is an **experimental, descriptive snapshot** of the upstream synthetic staging views in `fru-insite-publication/superset-delivery/001-current-pulse-scores.sql`. These are upstream publisher views, **not** the tenant- and source-scoped `fru_sqlchat` reader views, an approved SQLChat catalog, or a live-data source. The upstream views span scopes and are inaccessible to restricted SQLChat readers. Do not use this file to grant access, construct production queries, or expose raw `cases`; the reviewed query templates and database-enforced access controls remain authoritative.
+
+Run the self-contained snapshot checks with `node --test fru-catalog/catalog.test.mjs`. The checked-in SQL fixture is a copy of the two view definitions, not a live schema check. To compare against an actual source migration, set `FRU_PULSE_MIGRATION` to its absolute path before running the test. Pin and review the source revision and disclosure rules before any integration; a passing snapshot check does not prove tenant isolation, current schema compatibility or safe disclosure.
