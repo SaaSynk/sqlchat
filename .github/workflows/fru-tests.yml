@@ -18,6 +18,8 @@ jobs:
           node-version: '24'
       - name: Run FRU route tests
         run: node --test tests/*.test.* tests/security/*.test.*
+      - name: Check experimental Pulse catalog snapshot
+        run: node --test fru-catalog/catalog.test.mjs
 
   postgres-isolation:
     runs-on: ubuntu-latest

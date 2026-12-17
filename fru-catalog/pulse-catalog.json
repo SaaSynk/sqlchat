@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "scope": "synthetic staging only",
+  "authorization": "Descriptive metadata only. Access requires separately enforced identity, authorization, and database tenant isolation.",
+  "constraints": [
+    "These views contain current aggregate scores, not historical snapshots or underlying source records.",
+    "They can contain multiple tenant, source and organisation scopes. Tenant predicates supplied by a model are not an isolation boundary.",
+    "Missing values and freshness are NULL; NULL is not zero or false.",
+    "Unit and KPI names are not included; IDs are identifiers, not descriptive names.",
+    "Customer-facing results and small cohorts require separate policy review."
+  ],
+  "datasets": [
+    {
+      "name": "fru_reporting.pulse_unit_scores",
+      "description": "Current aggregate score, confidence, hierarchy and coverage for each unit and scope.",
+      "columns": ["tenant_id", "source_id", "org_id", "unit_id", "parent_unit_id", "unit_level", "score", "confidence", "reporting_leaves", "total_leaves", "data_as_of", "run_id", "exported_at", "as_of", "engine_revision", "test_data", "omitted_future_observations"]
+    },
+    {
+      "name": "fru_reporting.pulse_kpi_scores",
+      "description": "Current KPI status, measured value, score, cases and freshness per unit and scope.",
+      "columns": ["tenant_id", "source_id", "org_id", "unit_id", "kpi_id", "status", "value", "score", "cases", "fresh", "run_id", "exported_at", "as_of", "engine_revision", "test_data", "omitted_future_observations"],
+      "status_values": ["no_data", "shown", "too_small", "collecting", "dropped", "scored"]
+    }
+  ],
+  "example_questions": [
+    {"question": "Which units have the lowest available scores?", "dataset": "fru_reporting.pulse_unit_scores", "checks": ["Exclude NULL scores; report unit IDs and revision context."]},
+    {"question": "Which units have low reporting coverage?", "dataset": "fru_reporting.pulse_unit_scores", "checks": ["Use reporting_leaves and total_leaves; avoid division by zero; distinguish no leaves from zero coverage."]},
+    {"question": "Which KPI observations are stale?", "dataset": "fru_reporting.pulse_kpi_scores", "checks": ["Only fresh = false is stale; NULL means unknown."]},
+    {"question": "How have scores changed over time?", "supported": false, "checks": ["Current views do not contain score history; do not invent a trend."]}
+  ]
+}
