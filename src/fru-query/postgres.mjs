@@ -43,7 +43,7 @@ export function createPostgresExecutor(Client, tenantReaders, liveReaders = []) 
   const readers = validateReaders(tenantReaders ?? [], loginRoles);
   const scopedReaders = validateReaders(liveReaders, loginRoles, true);
   if (!readers.size && !scopedReaders.size) throw new TypeError("Reporting readers are not configured");
-  return async function execute({ tenantId, sql, params, liveScope }, signal) {
+  return async function execute({ tenantId, sql, params, liveScope, personId }, signal) {
     signal.throwIfAborted();
     // A missing live enrollment must never fall back to a tenant-wide login.
     const reader = liveScope
@@ -67,7 +67,9 @@ export function createPostgresExecutor(Client, tenantReaders, liveReaders = []) 
       signal.throwIfAborted();
       await client.query("BEGIN READ ONLY");
       signal.throwIfAborted();
-      const values = liveScope ? [tenantId, liveScope.sourceId, liveScope.orgId, liveScope.snapshotId, ...params] : [tenantId, ...params];
+      const values = liveScope
+        ? [tenantId, liveScope.sourceId, liveScope.orgId, liveScope.snapshotId, ...params]
+        : [tenantId, ...(personId === undefined ? [] : [personId]), ...params];
       ({ rows } = await client.query({ text: sql, values }));
       signal.throwIfAborted();
       await client.query("COMMIT");

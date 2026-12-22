@@ -2,10 +2,16 @@
 const { createHash } = require("node:crypto");
 const { disclosureFor, disclose, reportingId } = require("./disclosure.cjs");
 
+const personLogin = (value) => typeof value === "string" && /^user:[A-Za-z0-9_-]{1,200}$/.test(value);
+
 // Trusted task enrollment and query execution must hash the same catalog entry.
 function reportingRequestDigest(tenantId, template, params, identity = {}) {
   const { classification, columns, policyVersion, subject } = template.disclosure;
   const fields = [tenantId, template.datasetId, template.id, template.sql, params, classification, columns];
+  if (template.person === true) {
+    if (!personLogin(identity.personId)) throw new TypeError("Invalid reporting person");
+    fields.push("person", identity.personId);
+  }
   if (classification !== "synthetic") {
     const { audience, personId } = identity;
     const { sourceId, orgId, snapshotId } = template.scope ?? template.disclosure.scope ?? {};
@@ -38,6 +44,8 @@ function createTemplateExecutor({ catalog, resolveTenant, authorize, execute, au
       !item.sql.trim() ||
       !Array.isArray(item.params) ||
       item.params.some((x) => !["string", "number", "boolean"].includes(x)) ||
+      ![undefined, true].includes(item.person) ||
+      (item.person && item.disclosure?.classification !== "synthetic") ||
       templates.has(item.id)
     )
       throw new TypeError("Invalid catalog");
@@ -50,6 +58,7 @@ function createTemplateExecutor({ catalog, resolveTenant, authorize, execute, au
         datasetId: item.datasetId,
         sql: item.sql,
         params: Object.freeze([...item.params]),
+        person: item.person,
         disclosure,
       })
     );
@@ -94,6 +103,8 @@ function createTemplateExecutor({ catalog, resolveTenant, authorize, execute, au
           throw new Error("Invalid authorization binding");
         const query = { tenantId, datasetId: template.datasetId, sql: template.sql, params: [...boundParams] };
         if (liveScope) query.liveScope = liveScope;
+        // The signed person, never a request parameter. SharedIdentity has just checked them against the grant.
+        if (template.person) query.personId = expectedPersonId;
         const rows = await execute(query, signal);
         signal.throwIfAborted();
         return disclose(

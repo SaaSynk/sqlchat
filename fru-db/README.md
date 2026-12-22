@@ -39,6 +39,15 @@ Grant no access to the `fru_reporting` schema or the two scope mapping tables. K
 
 Use actual login connections to verify both views across tenants and within a tenant across source and organisation combinations. Check unmapped logins, tenant mappings with no scopes, direct table and write access, switching role, and reconnect and pool reuse. The disposable PostgreSQL test covers the database view predicates and basic grants. Inclusion in an approved scope and the synthetic flag do not establish provenance on their own. Customer-facing publication still requires reviewed contributor rules and an approved small-cohort disclosure policy.
 
+## Bundled synthetic workflow questions
+
+`workflow-open-cases` and `workflow-case-facts` answer about FRU workflows from Workspace's `fru_reporting` database, which holds a copy of made-up Pneumatic data. Workspace owns that database, its schema, its logins and the copy job. Its setup and end-to-end test are in the `reporting` folder of [fru-workspace](https://github.com/Lighthouse-Communities-Foundation/fru-workspace).
+
+- **Company:** each company has its own login, and row rules in the database limit that login to its company. The query also binds the company as `$1`.
+- **Person:** these templates have `person: true`. The gateway passes the person Workspace signed, after SharedIdentity has checked them against the grant, as `$2`. The request cannot supply a person. The request digest includes the person, so a grant for one person does not fit another. `person_links` says who that person is in Pneumatic, and `person_cases` says which cases they may see.
+- **Made-up data only:** `person: true` is accepted for synthetic templates only, and a row whose company is not marked as made up is never returned. For live data, use the live catalog below, with its own login for each person.
+- **Limits:** open cases stop at 50 rows. Every row carries `data_as_of`, the time of the data.
+
 ## Enrolling live BI templates
 
 1. Create dedicated reporting views over the reviewed publication with PostgreSQL-enforced tenant, source, and organization scope. Grant a distinct TLS login to each enrolled person and exact scope combination, independent of bundled Pulse logins. Grant only the scoped views with approved fields and internal evidence needed by the verifier. Keep base tables, role switching, cross-scope views, and write privileges inaccessible. Verify scope denial by connecting as the actual login. A misgranted database role can expose rows to trusted gateway code before the disclosure check.
