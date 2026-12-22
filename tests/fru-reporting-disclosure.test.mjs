@@ -63,9 +63,10 @@ const people = (verify) => ({
 });
 const proof = (counts) => ({ coverageComplete: true, inferenceSafe: true, minimumDistinctPeopleByRow: counts });
 
-test("each shipped Pulse template releases only its scoped synthetic projection", async () => {
+test("each shipped template releases only its scoped synthetic projection", async () => {
   for (const template of reportingTemplates) {
-    assert.match(template.sql, /WHERE tenant_id = \$1 AND test_data IS TRUE/);
+    if (template.person) assert.match(template.sql, /login = \$2[^]*WHERE co\.company_id = \$1 AND co\.made_up IS TRUE/);
+    else assert.match(template.sql, /WHERE tenant_id = \$1 AND test_data IS TRUE/);
     const fields = Object.fromEntries(template.disclosure.columns.map((name) => [name, "fixture"]));
     const row = { ...fields, test_data: true, cases: 42, person_id: "private" };
     assert.deepEqual(await fixture(template, [row]).run(), { kind: "executed", result: [fields] });
