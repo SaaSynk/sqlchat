@@ -76,6 +76,12 @@ test("each shipped template releases only its scoped synthetic projection", asyn
   }
 });
 
+test("a question tells people and teams apart by id, never by name", () => {
+  const open = reportingTemplates.find((item) => item.id === "workflow-open-cases");
+  assert.match(open.sql, /SELECT DISTINCT x\.assignee, x\.team_id, coalesce\(p\.name/);
+  for (const { id, sql } of reportingTemplates) assert.doesNotMatch(sql, /string_agg\(\s*DISTINCT[^,]*\b(name|label)\b/i, id);
+});
+
 test("explicitly unlinked transactions and workflows can release a single activity", async () => {
   for (const subject of ["transaction", "workflow"]) {
     const query = fixture({ ...template, disclosure: { ...operational, subject } }, [

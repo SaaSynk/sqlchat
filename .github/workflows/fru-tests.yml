@@ -39,6 +39,9 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Verify tenant isolation in disposable PostgreSQL
         env:
           DATABASE_URL: postgresql://fru_test_admin:test-only-password@localhost:5432/fru_test
@@ -49,3 +52,7 @@ jobs:
           -f fru-db/002-synthetic-only.sql
           -f fru-db/003-reader-reporting-scopes.sql
           -f fru-db/isolation.test.sql
+      - name: Run the workflow questions in disposable PostgreSQL
+        env:
+          DATABASE_URL: postgresql://fru_test_admin:test-only-password@localhost:5432/fru_test
+        run: node --test fru-db/workflow-questions.test.mjs
